@@ -1,9 +1,7 @@
 #pragma once
 
 #include "Ability.h"
-
 #include "CellTargetAbility.h"
-
 
 class TeleportAbility : public Ability, public CellTargetAbility {
 private:

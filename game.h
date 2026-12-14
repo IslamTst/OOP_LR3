@@ -2,9 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <string>
 #include <vector>
-
 #include "Robot.h"
 #include "game_field.h"
 #include "move_system.h"
@@ -14,11 +12,14 @@
 #include "item_type.h"
 #include "DifficultyRules.h"
 #include "LevelData.h"
+#include "LevelValidator.h"
+#include "SaveManager.h"
+#include "GameEvent.h"
+#include "ActionResult.h"
 #include "GameSaveData.h"
 #include "move_result.h"
 #include "EnemyTurnSystem.h"
 #include "constants.h"
-
 template<typename LevelGenerator, int LevelCount>
 class Game {
 private:
@@ -32,14 +33,13 @@ private:
     EnemyTurnSystem enemyTurnSystem;
     RobotFactory factory;
     DifficultyRules difficultyRules;
-
     bool initialized;
     bool finished;
     bool won;
     bool abilityUsedThisTurn;
-    std::string lastMessage;
+    ActionResult lastResult = ActionResult::None;
     bool lastActionGameError;
-    std::vector<std::string> recentEvents;
+    std::vector<GameEvent> recentEvents;
 
     void clearAllRobots() {
         for (Robot* robot : robots) {
@@ -49,7 +49,6 @@ private:
         enemies.clear();
         player = nullptr;
     }
-
     void clearEnemies() {
         for (Robot* enemy : enemies) {
             for (std::vector<Robot*>::iterator it = robots.begin(); it != robots.end(); ++it) {
@@ -62,7 +61,6 @@ private:
         }
         enemies.clear();
     }
-
     Robot* createRobot(bool enemyStatus, int x, int y, int targetRank) {
         Robot* robot = new Robot(enemyStatus, x, y);
         if (enemyStatus) {
@@ -81,21 +79,20 @@ private:
         return robot;
     }
 
-    void setActionResult(const std::string& message, bool gameError) {
-        lastMessage = message;
+    void setActionResult(ActionResult result, bool gameError) {
+        lastResult = result;
         lastActionGameError = gameError;
     }
 
-    void addEvent(const std::string& event) {
+    void addEvent(const GameEvent& event) {
         recentEvents.push_back(event);
     }
 
     void beginAction() {
         recentEvents.clear();
-        lastMessage.clear();
+        lastResult = ActionResult::None;
         lastActionGameError = false;
     }
-
     bool hasNextLevel() const {
         if constexpr (LevelCount == 0) {
             return true;
@@ -111,7 +108,6 @@ private:
         if (player == nullptr) {
             return;
         }
-
         for (int y = 0; y < field.getHeight(); ++y) {
             for (int x = 0; x < field.getWidth(); ++x) {
                 int distanceX = std::abs(x - player->getX());
@@ -123,7 +119,6 @@ private:
                 if (!visible) {
                     continue;
                 }
-
                 Cell& cell = field.getCell(x, y);
                 if (!cell.isPassable() ||
                     cell.getMovementCost() > GameConstants::DEFAULT_CELL_MOVEMENT_COST ||
@@ -132,76 +127,14 @@ private:
                 }
             }
         }
+
     }
 
-    bool validateLevelData(const LevelData& data) const {
-        if (!data.isValid()) {
-            return false;
-        }
-
-        if (data.getPlayerX() < 0 || data.getPlayerX() >= data.getWidth() ||
-            data.getPlayerY() < 0 || data.getPlayerY() >= data.getHeight()) {
-            return false;
-        }
-
-        int factoryLastX = data.getFactoryX() + GameConstants::FACTORY_SIZE - 1;
-        int factoryLastY = data.getFactoryY() + GameConstants::FACTORY_SIZE - 1;
-        if (data.getFactoryX() < 0 || data.getFactoryY() < 0 ||
-            factoryLastX >= data.getWidth() || factoryLastY >= data.getHeight() ||
-            data.getFactorySpawnInterval() < GameConstants::MIN_SPAWN_INTERVAL) {
-            return false;
-        }
-
-        const LevelData::CellData& playerCell =
-            data.getCell(data.getPlayerX(), data.getPlayerY());
-        if (!playerCell.passable) {
-            return false;
-        }
-
-        bool playerOnFactory =
-            data.getPlayerX() >= data.getFactoryX() &&
-            data.getPlayerX() <= factoryLastX &&
-            data.getPlayerY() >= data.getFactoryY() &&
-            data.getPlayerY() <= factoryLastY;
-        if (playerOnFactory) {
-            return false;
-        }
-
-        const std::vector<LevelData::EnemyData>& enemiesData = data.getEnemies();
-        for (std::size_t i = 0; i < enemiesData.size(); ++i) {
-            const LevelData::EnemyData& enemy = enemiesData[i];
-            if (enemy.x < 0 || enemy.x >= data.getWidth() ||
-                enemy.y < 0 || enemy.y >= data.getHeight() || enemy.rank < 1 ||
-                !data.getCell(enemy.x, enemy.y).passable) {
-                return false;
-            }
-
-            if (enemy.x == data.getPlayerX() && enemy.y == data.getPlayerY()) {
-                return false;
-            }
-
-            bool enemyOnFactory =
-                enemy.x >= data.getFactoryX() && enemy.x <= factoryLastX &&
-                enemy.y >= data.getFactoryY() && enemy.y <= factoryLastY;
-            if (enemyOnFactory) {
-                return false;
-            }
-
-            for (std::size_t j = i + 1; j < enemiesData.size(); ++j) {
-                if (enemy.x == enemiesData[j].x && enemy.y == enemiesData[j].y) {
-                    return false;
-                }
-            }
-        }
-
-        return !enemiesData.empty();
-    }
 
     bool applyLevelData(const LevelData& data, bool keepPlayer) {
-        if (!validateLevelData(data)) {
+        if (!LevelValidator::validate(data)) {
             return false;
         }
-
         GameField newField(data.getWidth(), data.getHeight());
         for (int y = 0; y < data.getHeight(); ++y) {
             for (int x = 0; x < data.getWidth(); ++x) {
@@ -215,7 +148,6 @@ private:
                 }
             }
         }
-
         RobotFactory newFactory;
         newFactory.configure(
             data.getFactoryX(),
@@ -230,7 +162,6 @@ private:
             newField.getCell(data.getPlayerX(), data.getPlayerY()).isOccupied()) {
             return false;
         }
-
         for (const LevelData::EnemyData& enemy : data.getEnemies()) {
             if (!newField.getCell(enemy.x, enemy.y).isPassable()) {
                 return false;
@@ -239,7 +170,6 @@ private:
                 return false;
             }
         }
-
         if (keepPlayer) {
             clearEnemies();
             field = newField;
@@ -268,7 +198,6 @@ private:
                 return false;
             }
         }
-
         int rankBonus = difficultyRules.getEnemyRankBonus();
         for (const LevelData::EnemyData& enemyData : data.getEnemies()) {
             Robot* enemy = createRobot(
@@ -285,11 +214,10 @@ private:
         updateVisibility();
         return true;
     }
-
     bool loadLevel(int levelNumber, bool keepPlayer) {
         LevelData data = levelGenerator.createLevel(levelNumber);
         if (!applyLevelData(data, keepPlayer)) {
-            setActionResult("Level could not be created", true);
+            setActionResult(ActionResult::LevelCouldNotBeCreated, true);
             return false;
         }
         return true;
@@ -302,11 +230,10 @@ private:
 
         player->startTurn();
         abilityUsedThisTurn = false;
-
         if (difficultyRules.hasModifier(DifficultyModifier::RandomStatusEachTurn)) {
             StatusType status = randomGameplayStatus();
             player->addStatus(status);
-            addEvent("Random status was applied to the player");
+            addEvent(EventType::RandomStatusApplied);
         }
 
         updateVisibility();
@@ -317,7 +244,6 @@ private:
             if (robot->isAlive()) {
                 continue;
             }
-
             int x = robot->getX();
             int y = robot->getY();
             if (!field.isInside(x, y)) {
@@ -335,11 +261,10 @@ private:
         if (!isLevelComplete() || finished) {
             return false;
         }
-
         if (!hasNextLevel()) {
             finished = true;
             won = true;
-            addEvent("All levels completed");
+            addEvent(EventType::AllLevelsCompleted);
             return true;
         }
 
@@ -347,128 +272,31 @@ private:
         if (!loadLevel(currentLevel, true)) {
             finished = true;
             won = false;
-            addEvent("Failed to load next level");
+            addEvent(EventType::NextLevelFailed);
             return true;
         }
 
-        addEvent("Transitioned to level " + std::to_string(currentLevel));
+        addEvent({EventType::LevelChanged, currentLevel});
         beginPlayerTurn();
         return true;
     }
-
     void playEnemyTurns() {
         for (Robot* enemy : enemies) {
             if (!enemy->isAlive() || player == nullptr || !player->isAlive()) {
                 continue;
             }
 
-            std::vector<std::string> events = enemyTurnSystem.playTurn(
+            std::vector<GameEvent> events = enemyTurnSystem.playTurn(
                 *enemy,
                 *player,
                 field,
                 movementSystem
             );
-            for (const std::string& event : events) {
+            for (const GameEvent& event : events) {
                 addEvent(event);
             }
             clearDeadOccupants();
         }
-    }
-
-    bool validateSaveState(const GameSaveData& data) const {
-        int difficultyValue = static_cast<int>(data.difficulty);
-        if (data.mode != levelGenerator.getMode() ||
-            difficultyValue < 1 || difficultyValue > 3 ||
-            data.currentLevel < 1) {
-            return false;
-        }
-        if constexpr (LevelCount != 0) {
-            if (data.currentLevel > LevelCount) {
-                return false;
-            }
-        }
-        if (data.fieldWidth < GameConstants::MIN_FIELD_SIZE ||
-            data.fieldWidth > GameConstants::MAX_FIELD_SIZE ||
-            data.fieldHeight < GameConstants::MIN_FIELD_SIZE ||
-            data.fieldHeight > GameConstants::MAX_FIELD_SIZE ||
-            static_cast<int>(data.cells.size()) != data.fieldWidth * data.fieldHeight ||
-            data.player.enemy || data.player.health <= 0) {
-            return false;
-        }
-
-        int expectedModifierCount = 0;
-        if (data.difficulty == Difficulty::Normal) {
-            expectedModifierCount = 1;
-        }
-        else if (data.difficulty == Difficulty::Hard) {
-            expectedModifierCount = 2;
-        }
-        if (static_cast<int>(data.modifiers.size()) != expectedModifierCount) {
-            return false;
-        }
-
-        int factoryLastX = data.factoryX + GameConstants::FACTORY_SIZE - 1;
-        int factoryLastY = data.factoryY + GameConstants::FACTORY_SIZE - 1;
-        if (data.factoryX < 0 || data.factoryY < 0 ||
-            factoryLastX >= data.fieldWidth || factoryLastY >= data.fieldHeight ||
-            data.factorySpawnInterval < GameConstants::MIN_SPAWN_INTERVAL ||
-            data.factoryTurnsPassed < 0 ||
-            data.factoryTurnsPassed >= data.factorySpawnInterval) {
-            return false;
-        }
-
-        for (std::size_t i = 0; i < data.modifiers.size(); ++i) {
-            int modifierValue = static_cast<int>(data.modifiers[i]);
-            if (modifierValue < 0 || modifierValue > 3) {
-                return false;
-            }
-            for (std::size_t j = i + 1; j < data.modifiers.size(); ++j) {
-                if (data.modifiers[i] == data.modifiers[j]) {
-                    return false;
-                }
-            }
-        }
-
-        if (data.player.x < 0 || data.player.x >= data.fieldWidth ||
-            data.player.y < 0 || data.player.y >= data.fieldHeight) {
-            return false;
-        }
-
-        int playerIndex = data.player.y * data.fieldWidth + data.player.x;
-        if (!data.cells[playerIndex].passable || data.cells[playerIndex].factoryPart) {
-            return false;
-        }
-
-        std::vector<int> occupied;
-        occupied.push_back(playerIndex);
-        for (const GameSaveData::RobotData& enemy : data.enemies) {
-            if (!enemy.enemy || enemy.x < 0 || enemy.x >= data.fieldWidth ||
-                enemy.y < 0 || enemy.y >= data.fieldHeight || enemy.health <= 0) {
-                return false;
-            }
-            int cellIndex = enemy.y * data.fieldWidth + enemy.x;
-            if (!data.cells[cellIndex].passable || data.cells[cellIndex].factoryPart ||
-                std::find(occupied.begin(), occupied.end(), cellIndex) != occupied.end()) {
-                return false;
-            }
-            occupied.push_back(cellIndex);
-        }
-
-        for (int y = 0; y < data.fieldHeight; ++y) {
-            for (int x = 0; x < data.fieldWidth; ++x) {
-                bool expectedFactory =
-                    x >= data.factoryX &&
-                    x < data.factoryX + GameConstants::FACTORY_SIZE &&
-                    y >= data.factoryY &&
-                    y < data.factoryY + GameConstants::FACTORY_SIZE;
-                bool savedFactory = data.cells[y * data.fieldWidth + x].factoryPart;
-                if (expectedFactory != savedFactory) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
 public:
@@ -489,7 +317,6 @@ public:
     ~Game() {
         clearAllRobots();
     }
-
     bool startNewGame(Difficulty difficulty) {
         beginAction();
         clearAllRobots();
@@ -503,11 +330,10 @@ public:
         if (!loadLevel(currentLevel, false)) {
             return false;
         }
-
         initialized = true;
         beginPlayerTurn();
-        addEvent("New game started");
-        setActionResult("New game started", false);
+        addEvent(EventType::NewGameStarted);
+        setActionResult(ActionResult::NewGameStarted, false);
         return true;
     }
 
@@ -530,7 +356,6 @@ public:
     bool hasWon() const {
         return won;
     }
-
     const GameField& getField() const {
         return field;
     }
@@ -543,18 +368,17 @@ public:
         return *player;
     }
 
-    const std::string& getLastMessage() const {
-        return lastMessage;
+    ActionResult getLastActionResult() const {
+        return lastResult;
     }
 
     bool lastActionIsGameError() const {
         return lastActionGameError;
     }
 
-    const std::vector<std::string>& getRecentEvents() const {
+    const std::vector<GameEvent>& getRecentEvents() const {
         return recentEvents;
     }
-
     Difficulty getDifficulty() const {
         return difficultyRules.getDifficulty();
     }
@@ -571,21 +395,19 @@ public:
         }
         return true;
     }
-
     bool addInitialAbility(AbilityType type) {
         beginAction();
         if (player == nullptr || player->getAbilityCount() != 0) {
-            setActionResult("Initial ability cannot be selected now", true);
+            setActionResult(ActionResult::InitialAbilityCannotBeSelectedNow, true);
             return false;
         }
         bool added = player->addAbility(type);
-        setActionResult(added ? "Initial ability selected" : "Ability could not be added", !added);
+        setActionResult(added ? ActionResult::InitialAbilitySelected : ActionResult::AbilityCouldNotBeAdded, !added);
         if (added) {
-            addEvent("Player selected initial ability");
+            addEvent(EventType::InitialAbilitySelected);
         }
         return added;
     }
-
     AbilityType getPlayerAbilityType(int index) const {
         return player->getAbilityType(index);
     }
@@ -599,35 +421,29 @@ public:
         MoveResult result = movementSystem.moveRobot(*player, field, dx, dy);
         clearDeadOccupants();
         updateVisibility();
-
         if (result == MoveResult::Success) {
-            setActionResult("Player moved", false);
-            addEvent(
-                "Player moved from (" + std::to_string(oldX) + "," +
-                std::to_string(oldY) + ") to (" +
-                std::to_string(player->getX()) + "," +
-                std::to_string(player->getY()) + ")"
-            );
+            setActionResult(ActionResult::PlayerMoved, false);
+            addEvent({EventType::PlayerMoved, {oldX, oldY},
+                      {player->getX(), player->getY()}});
         }
         else if (result == MoveResult::Interaction) {
-            setActionResult("Player interacted with another robot", false);
-            addEvent("Player interacted with another robot");
+            setActionResult(ActionResult::PlayerInteractedWithAnotherRobot, false);
+            addEvent(EventType::PlayerInteraction);
         }
         else if (result == MoveResult::BlockedByStatus) {
-            setActionResult("Movement blocked by status", true);
+            setActionResult(ActionResult::MovementBlockedByStatus, true);
         }
         else if (result == MoveResult::OutsideField) {
-            setActionResult("Cannot move outside the field", true);
+            setActionResult(ActionResult::CannotMoveOutsideTheField, true);
         }
         else if (result == MoveResult::Impassable) {
-            setActionResult("Cannot move to an impassable cell", true);
+            setActionResult(ActionResult::CannotMoveToAnImpassableCell, true);
         }
         else {
-            setActionResult("Not enough movement points", true);
+            setActionResult(ActionResult::NotEnoughMovementPoints, true);
         }
-
         if (player->getRank() > oldRank) {
-            addEvent("Player rank increased to " + std::to_string(player->getRank()));
+            addEvent({EventType::RankIncreased, player->getRank()});
         }
 
         advanceLevelIfNeeded();
@@ -638,121 +454,104 @@ public:
         beginAction();
         if (difficultyRules.hasModifier(DifficultyModifier::OneAbilityPerTurn) &&
             abilityUsedThisTurn) {
-            setActionResult("Only one ability can be used per turn", true);
+            setActionResult(ActionResult::OnlyOneAbilityCanBeUsedPerTurn, true);
             return false;
         }
-
         bool used = player->useSelfAbility(index);
         if (used) {
             abilityUsedThisTurn = true;
-            setActionResult("Ability used", false);
-            addEvent("Player used " + std::string(player->getAbilityName(index)));
+            setActionResult(ActionResult::AbilityUsed, false);
+            addEvent({EventType::PlayerAbilityUsed, player->getAbilityType(index)});
         }
         else {
-            setActionResult("Ability could not be used", true);
+            setActionResult(ActionResult::AbilityCouldNotBeUsed, true);
         }
         return used;
     }
-
     bool useAreaAbility(int index) {
         beginAction();
         if (difficultyRules.hasModifier(DifficultyModifier::OneAbilityPerTurn) &&
             abilityUsedThisTurn) {
-            setActionResult("Only one ability can be used per turn", true);
+            setActionResult(ActionResult::OnlyOneAbilityCanBeUsedPerTurn, true);
             return false;
         }
-
         int oldRank = player->getRank();
         bool used = player->useAreaAbility(index, robots);
         clearDeadOccupants();
         if (used) {
             abilityUsedThisTurn = true;
-            setActionResult("Ability used", false);
-            addEvent("Player used " + std::string(player->getAbilityName(index)));
+            setActionResult(ActionResult::AbilityUsed, false);
+            addEvent({EventType::PlayerAbilityUsed, player->getAbilityType(index)});
         }
         else {
-            setActionResult("Ability could not be used", true);
+            setActionResult(ActionResult::AbilityCouldNotBeUsed, true);
         }
-
         if (player->getRank() > oldRank) {
-            addEvent("Player rank increased to " + std::to_string(player->getRank()));
+            addEvent({EventType::RankIncreased, player->getRank()});
         }
         advanceLevelIfNeeded();
         return used;
     }
-
     bool useRobotTargetAbility(int index, int targetX, int targetY) {
         beginAction();
         if (difficultyRules.hasModifier(DifficultyModifier::OneAbilityPerTurn) &&
             abilityUsedThisTurn) {
-            setActionResult("Only one ability can be used per turn", true);
+            setActionResult(ActionResult::OnlyOneAbilityCanBeUsedPerTurn, true);
             return false;
         }
         if (!field.isInside(targetX, targetY)) {
-            setActionResult("Ability target is outside the field", true);
+            setActionResult(ActionResult::AbilityTargetIsOutsideTheField, true);
             return false;
         }
-
         Cell& cell = field.getCell(targetX, targetY);
         if (!cell.isOccupied()) {
-            setActionResult("There is no robot on the target cell", true);
+            setActionResult(ActionResult::ThereIsNoRobotOnTheTargetCell, true);
             return false;
         }
-
         int oldRank = player->getRank();
         bool used = player->useRobotTargetAbility(index, *cell.getOccupant());
         clearDeadOccupants();
         if (used) {
             abilityUsedThisTurn = true;
-            setActionResult("Ability used", false);
-            addEvent(
-                "Player used " + std::string(player->getAbilityName(index)) +
-                " on (" + std::to_string(targetX) + "," +
-                std::to_string(targetY) + ")"
-            );
+            setActionResult(ActionResult::AbilityUsed, false);
+            addEvent({EventType::PlayerAbilityOnTarget, player->getAbilityType(index),
+                      {targetX, targetY}});
         }
         else {
-            setActionResult("Ability target is invalid or energy is insufficient", true);
+            setActionResult(ActionResult::AbilityTargetIsInvalidOrEnergyIsInsufficient, true);
         }
-
         if (player->getRank() > oldRank) {
-            addEvent("Player rank increased to " + std::to_string(player->getRank()));
+            addEvent({EventType::RankIncreased, player->getRank()});
         }
         advanceLevelIfNeeded();
         return used;
     }
-
     bool useCellTargetAbility(int index, int targetX, int targetY) {
         beginAction();
         if (difficultyRules.hasModifier(DifficultyModifier::OneAbilityPerTurn) &&
             abilityUsedThisTurn) {
-            setActionResult("Only one ability can be used per turn", true);
+            setActionResult(ActionResult::OnlyOneAbilityCanBeUsedPerTurn, true);
             return false;
         }
-
         bool used = player->useCellTargetAbility(index, field, targetX, targetY);
         updateVisibility();
         if (used) {
             abilityUsedThisTurn = true;
-            setActionResult("Ability used", false);
-            addEvent(
-                "Player used " + std::string(player->getAbilityName(index)) +
-                " to (" + std::to_string(targetX) + "," +
-                std::to_string(targetY) + ")"
-            );
+            setActionResult(ActionResult::AbilityUsed, false);
+            addEvent({EventType::PlayerTeleported, player->getAbilityType(index),
+                      {targetX, targetY}});
         }
         else {
-            setActionResult("Teleport target is invalid or energy is insufficient", true);
+            setActionResult(ActionResult::TeleportTargetIsInvalidOrEnergyIsInsufficient, true);
         }
         return used;
     }
-
     bool useItem(ItemType type) {
         beginAction();
         bool used = player->useItem(type);
-        setActionResult(used ? "Item used" : "Item cannot be used", !used);
+        setActionResult(used ? ActionResult::ItemUsed : ActionResult::ItemCannotBeUsed, !used);
         if (used) {
-            addEvent("Player used an inventory item");
+            addEvent(EventType::ItemUsed);
         }
         return used;
     }
@@ -762,47 +561,43 @@ public:
         if (finished || player == nullptr || !player->isAlive()) {
             return;
         }
-
         player->processEndTurnEffects();
         clearDeadOccupants();
         if (!player->isAlive()) {
             finished = true;
             won = false;
-            setActionResult("Player died", false);
-            addEvent("Player died");
+            setActionResult(ActionResult::PlayerDied, false);
+            addEvent(EventType::PlayerDied);
             return;
         }
 
         if (advanceLevelIfNeeded()) {
             if (!lastActionGameError) {
-                setActionResult("Turn ended", false);
+                setActionResult(ActionResult::TurnEnded, false);
             }
             return;
         }
-
         playEnemyTurns();
         if (!player->isAlive()) {
             finished = true;
             won = false;
-            setActionResult("Player died", false);
-            addEvent("Player died");
+            setActionResult(ActionResult::PlayerDied, false);
+            addEvent(EventType::PlayerDied);
             return;
         }
 
         if (advanceLevelIfNeeded()) {
             if (!lastActionGameError) {
-                setActionResult("Turn ended", false);
+                setActionResult(ActionResult::TurnEnded, false);
             }
             return;
         }
-
         player->recoverEnergy();
         for (Robot* enemy : enemies) {
             if (enemy->isAlive()) {
                 enemy->recoverEnergy();
             }
         }
-
         if (factory.updateTurn()) {
             int spawnX = 0;
             int spawnY = 0;
@@ -814,16 +609,12 @@ public:
                     currentLevel + difficultyRules.getEnemyRankBonus()
                 );
                 if (movementSystem.placeRobot(*enemy, field)) {
-                    addEvent(
-                        "Factory created a new enemy at (" +
-                        std::to_string(spawnX) + "," + std::to_string(spawnY) + ")"
-                    );
+                    addEvent({EventType::FactorySpawned, Position(spawnX, spawnY)});
                 }
             }
         }
-
         beginPlayerTurn();
-        setActionResult("Turn ended", false);
+        setActionResult(ActionResult::TurnEnded, false);
     }
 
     bool hasPendingRankChoice() const {
@@ -833,46 +624,41 @@ public:
     bool canChooseNewAbility() const {
         return hasPendingRankChoice() && player->getAbilityCount() < 4;
     }
-
     bool canUpgradeAbilities() const {
         return hasPendingRankChoice() &&
                !difficultyRules.hasModifier(DifficultyModifier::NoAbilityUpgrade) &&
                player->getAbilityCount() > 0;
     }
-
     bool chooseNewAbility(AbilityType type) {
         beginAction();
         if (!canChooseNewAbility() || !player->addAbility(type)) {
-            setActionResult("New ability cannot be selected", true);
+            setActionResult(ActionResult::NewAbilityCannotBeSelected, true);
             return false;
         }
         player->completeRankChoice();
-        setActionResult("New ability added", false);
-        addEvent("Player received a new ability");
+        setActionResult(ActionResult::NewAbilityAdded, false);
+        addEvent(EventType::NewAbilityReceived);
         return true;
     }
-
     bool upgradeAbility(int index) {
         beginAction();
         if (!canUpgradeAbilities() || !player->upgradeAbility(index)) {
-            setActionResult("Ability cannot be upgraded", true);
+            setActionResult(ActionResult::AbilityCannotBeUpgraded, true);
             return false;
         }
         player->completeRankChoice();
-        setActionResult("Ability upgraded", false);
-        addEvent("Player upgraded an ability");
+        setActionResult(ActionResult::AbilityUpgraded, false);
+        addEvent(EventType::AbilityUpgraded);
         return true;
     }
-
     void skipRankChoice() {
         beginAction();
         if (hasPendingRankChoice()) {
             player->completeRankChoice();
-            setActionResult("Rank choice skipped by difficulty modifier", false);
-            addEvent("Rank choice skipped");
+            setActionResult(ActionResult::RankChoiceSkippedByDifficultyModifier, false);
+            addEvent(EventType::RankChoiceSkipped);
         }
     }
-
     GameSaveData createSaveData() const {
         GameSaveData data;
         data.mode = levelGenerator.getMode();
@@ -882,7 +668,6 @@ public:
         data.abilityUsedThisTurn = abilityUsedThisTurn;
         data.fieldWidth = field.getWidth();
         data.fieldHeight = field.getHeight();
-
         for (int y = 0; y < field.getHeight(); ++y) {
             for (int x = 0; x < field.getWidth(); ++x) {
                 const Cell& cell = field.getCell(x, y);
@@ -895,7 +680,6 @@ public:
                 data.cells.push_back(cellData);
             }
         }
-
         data.factoryX = factory.getX();
         data.factoryY = factory.getY();
         data.factorySpawnInterval = factory.getSpawnInterval();
@@ -910,14 +694,12 @@ public:
 
         return data;
     }
-
     bool restoreFromSaveData(const GameSaveData& data) {
         beginAction();
-        if (!validateSaveState(data)) {
-            setActionResult("Save data does not match this game mode or is invalid", true);
+        if (!SaveManager::validateForGame(data, levelGenerator.getMode(), LevelCount)) {
+            setActionResult(ActionResult::SaveDataDoesNotMatchThisGameModeOrIsInvalid, true);
             return false;
         }
-
         GameField newField(data.fieldWidth, data.fieldHeight);
         for (int y = 0; y < data.fieldHeight; ++y) {
             for (int x = 0; x < data.fieldWidth; ++x) {
@@ -934,7 +716,6 @@ public:
                 }
             }
         }
-
         RobotFactory newFactory;
         newFactory.configure(
             data.factoryX,
@@ -943,18 +724,16 @@ public:
         );
         if (!newFactory.placeOnField(newField) ||
             !newFactory.setTurnsPassed(data.factoryTurnsPassed)) {
-            setActionResult("Factory state in save is invalid", true);
+            setActionResult(ActionResult::FactoryStateInSaveIsInvalid, true);
             return false;
         }
-
         Robot* newPlayer = new Robot(false, data.player.x, data.player.y);
         if (!newPlayer->restoreFromSaveData(data.player) ||
             !movementSystem.placeRobot(*newPlayer, newField)) {
             delete newPlayer;
-            setActionResult("Player state in save is invalid", true);
+            setActionResult(ActionResult::PlayerStateInSaveIsInvalid, true);
             return false;
         }
-
         std::vector<Robot*> newEnemies;
         bool enemyError = false;
         for (const GameSaveData::RobotData& enemyData : data.enemies) {
@@ -967,16 +746,14 @@ public:
             }
             newEnemies.push_back(enemy);
         }
-
         if (enemyError) {
             for (Robot* enemy : newEnemies) {
                 delete enemy;
             }
             delete newPlayer;
-            setActionResult("Enemy state in save is invalid", true);
+            setActionResult(ActionResult::EnemyStateInSaveIsInvalid, true);
             return false;
         }
-
         clearAllRobots();
         field = newField;
         factory = newFactory;
@@ -986,7 +763,6 @@ public:
         for (Robot* enemy : enemies) {
             robots.push_back(enemy);
         }
-
         difficultyRules.configure(data.difficulty);
         difficultyRules.setModifiers(data.modifiers);
         currentLevel = data.currentLevel;
@@ -996,8 +772,8 @@ public:
         won = false;
         updateVisibility();
 
-        setActionResult("Game loaded", false);
-        addEvent("Game state restored from save");
+        setActionResult(ActionResult::GameLoaded, false);
+        addEvent(EventType::GameRestored);
         return true;
     }
 };

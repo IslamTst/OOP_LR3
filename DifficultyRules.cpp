@@ -12,8 +12,6 @@ DifficultyRules::DifficultyRules(Difficulty value)
     configure(value);
 }
 
-
-
 void DifficultyRules::configure(Difficulty value) {
     difficulty = value;
     modifiers.clear();
@@ -43,8 +41,6 @@ void DifficultyRules::configure(Difficulty value) {
     }
 }
 
-
-
 void DifficultyRules::setModifiers(const std::vector<DifficultyModifier>& values) {
     modifiers = values;
 }
@@ -57,7 +53,6 @@ const std::vector<DifficultyModifier>& DifficultyRules::getModifiers() const {
     return modifiers;
 }
 
-
 bool DifficultyRules::hasModifier(DifficultyModifier modifier) const {
     for (DifficultyModifier value : modifiers) {
         if (value == modifier) {
@@ -66,8 +61,6 @@ bool DifficultyRules::hasModifier(DifficultyModifier modifier) const {
     }
     return false;
 }
-
-
 
 int DifficultyRules::getEnemyRankBonus() const {
     if (difficulty == Difficulty::Normal) {

@@ -1,5 +1,4 @@
 #pragma once
-
 #include <string>
 #include <vector>
 #include "game_field.h"
@@ -20,7 +19,6 @@ protected:
     std::string factorySymbol;
     std::string playerSymbol;
     std::string enemySymbol;
-
     std::string enemyColor;
     std::string impassableColor;
     std::string statusColor;
@@ -33,31 +31,31 @@ public:
     virtual ~Renderer() = default;
     virtual bool isConfigLoaded() const;
 
-    void render(const GameField& field, const Robot& player) const;
-    void renderStatus(const Robot& player) const;
-    void renderResult(bool playerWon) const;
-    void renderHelp() const;
-    void renderAbilities(const Robot& robot) const;
-    void renderInventory(const Robot& robot) const;
-    void renderInitialAbilityMenu() const;
-    void renderRankMenu(bool canChooseNewAbility, bool canUpgrade) const;
-    void renderMessage(const std::string& message) const;
-    void renderMainMenu() const;
-    void renderGameModeMenu() const;
-    void renderDifficultyMenu() const;
-    void renderVisualModeMenu() const;
-    void renderLogFileModeMenu() const;
-    void renderLogLevelQuestion(LogLevel level) const;
-    void renderLevelInfo(int level, GameMode gameMode) const;
-    void renderDifficultyInfo(
+    virtual void render(const GameField& field, const Robot& player) const;
+    virtual void renderStatus(const Robot& player) const;
+    virtual void renderResult(bool playerWon) const;
+    virtual void renderHelp() const;
+    virtual void renderAbilities(const Robot& robot) const;
+    virtual void renderInventory(const Robot& robot) const;
+    virtual void renderInitialAbilityMenu() const;
+    virtual void renderRankMenu(bool canChooseNewAbility, bool canUpgrade) const;
+    virtual void renderMessage(const std::string& message) const;
+    virtual void renderMainMenu() const;
+    virtual void renderGameModeMenu() const;
+    virtual void renderDifficultyMenu() const;
+    virtual void renderVisualModeMenu() const;
+    virtual void renderLogFileModeMenu() const;
+    virtual void renderLogLevelQuestion(LogLevel level) const;
+    virtual void renderLevelInfo(int level, GameMode gameMode) const;
+    virtual void renderDifficultyInfo(
         Difficulty difficulty,
         const std::vector<DifficultyModifier>& modifiers
     ) const;
-    void renderAbilityTargetPrompt(bool coordinatesNeeded) const;
-    void renderItemMenu() const;
-    void renderNumberError(int minimum, int maximum) const;
-    void renderYesNoError() const;
+    virtual void renderAbilityTargetPrompt(bool coordinatesNeeded) const;
+    virtual void renderItemMenu() const;
+    virtual void renderNumberError(int minimum, int maximum) const;
+    virtual void renderYesNoError() const;
 
-    void nextMode();
-    void renderCurrentMode() const;
+    virtual void nextMode();
+    virtual void renderCurrentMode() const;
 };

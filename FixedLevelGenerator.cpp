@@ -20,8 +20,6 @@ bool FixedLevelGenerator::readOneLevel(
         return false;
     }
 
-
-
     int width = 0;
     int height = 0;
     if (!(input >> label >> width >> height) || label != "SIZE") {
@@ -33,7 +31,6 @@ bool FixedLevelGenerator::readOneLevel(
         return false;
     }
 
-
     int playerX = 0;
     int playerY = 0;
     if (!(input >> label >> playerX >> playerY) || label != "PLAYER") {
@@ -43,8 +40,6 @@ bool FixedLevelGenerator::readOneLevel(
         return false;
     }
     data.setPlayerStart(playerX, playerY);
-
-
 
     int factoryX = 0;
     int factoryY = 0;
@@ -58,7 +53,6 @@ bool FixedLevelGenerator::readOneLevel(
     if (!(input >> label >> enemyCount) || label != "ENEMIES" || enemyCount < 0) {
         return false;
     }
-
     for (int i = 0; i < enemyCount; ++i) {
         int x = 0;
         int y = 0;
@@ -71,7 +65,6 @@ bool FixedLevelGenerator::readOneLevel(
         }
         data.addEnemy(x, y, rank);
     }
-
 
     int wallCount = 0;
     if (!(input >> label >> wallCount) || label != "WALLS" || wallCount < 0) {
@@ -88,7 +81,6 @@ bool FixedLevelGenerator::readOneLevel(
         }
         data.getCell(x, y).passable = false;
     }
-
 
     int terrainCount = 0;
     if (!(input >> label >> terrainCount) || label != "TERRAIN" || terrainCount < 0) {
@@ -162,8 +154,6 @@ LevelData FixedLevelGenerator::createLevel(int levelNumber) const {
 
     return LevelData();
 }
-
-
 
 GameMode FixedLevelGenerator::getMode() const {
     return GameMode::Fixed;

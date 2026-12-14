@@ -1,5 +1,4 @@
 #include "Application.h"
-
 #include <cstdlib>
 #include <ctime>
 
@@ -15,7 +14,6 @@ int Application::readChoice(int minimum, int maximum) {
     }
     return value;
 }
-
 bool Application::readYesNo() {
     bool value = false;
     while (!menuInput.readYesNo(value)) {
@@ -32,7 +30,6 @@ std::array<bool, 4> Application::chooseLogLevels() {
     }
     return levels;
 }
-
 int Application::chooseVisualization() {
     menuRenderer.renderVisualModeMenu();
     return readChoice(1, 2);
@@ -43,34 +40,49 @@ int Application::chooseLogFileMode() {
     return readChoice(1, 2);
 }
 
-void Application::startNewGame() {
-    menuRenderer.renderGameModeMenu();
-    int mode = readChoice(1, 3);
+std::unique_ptr<LoggerBase> Application::createLogger(
+    int mode, const std::array<bool, 4>& logLevels
+) {
+    if (mode == 1) {
+        return std::make_unique<Logger<SingleFileOutput>>(logLevels);
+    }
+    return std::make_unique<Logger<SplitFileOutput>>(logLevels);
+}
 
-    menuRenderer.renderDifficultyMenu();
-    Difficulty difficulty = static_cast<Difficulty>(readChoice(1, 3));
-
+void Application::dispatchGame(GameMode mode, Difficulty difficulty, const GameSaveData* data) {
     int visualization = chooseVisualization();
     int logFileMode = chooseLogFileMode();
     std::array<bool, 4> logLevels = chooseLogLevels();
+    std::unique_ptr<LoggerBase> logger = createLogger(logFileMode, logLevels);
 
-    if (mode == static_cast<int>(GameMode::Fixed)) {
-        dispatchGame<Game<FixedLevelGenerator, 3>>(
-            difficulty, nullptr, visualization, logFileMode, logLevels
-        );
-    }
-    else if (mode == static_cast<int>(GameMode::Random)) {
-        dispatchGame<Game<RandomLevelGenerator, 3>>(
-            difficulty, nullptr, visualization, logFileMode, logLevels
-        );
+    std::unique_ptr<Renderer> renderer;
+    if (visualization == 1) {
+        renderer = createRenderer<Renderer>(*logger);
     }
     else {
-        dispatchGame<Game<InfiniteLevelGenerator, 0>>(
-            difficulty, nullptr, visualization, logFileMode, logLevels
-        );
+        renderer = createRenderer<ConfigurableRenderer>(*logger);
+    }
+
+    switch (mode) {
+        case GameMode::Fixed:
+            launchGame<Game<FixedLevelGenerator, 3>>(difficulty, data, *renderer, *logger);
+            break;
+        case GameMode::Random:
+            launchGame<Game<RandomLevelGenerator, 3>>(difficulty, data, *renderer, *logger);
+            break;
+        case GameMode::Infinite:
+            launchGame<Game<InfiniteLevelGenerator, 0>>(difficulty, data, *renderer, *logger);
+            break;
     }
 }
 
+void Application::startNewGame() {
+    menuRenderer.renderGameModeMenu();
+    GameMode mode = static_cast<GameMode>(readChoice(1, 3));
+    menuRenderer.renderDifficultyMenu();
+    Difficulty difficulty = static_cast<Difficulty>(readChoice(1, 3));
+    dispatchGame(mode, difficulty, nullptr);
+}
 void Application::loadGame() {
     GameSaveData data;
     if (!saveManager.load("save.txt", data)) {
@@ -79,28 +91,8 @@ void Application::loadGame() {
         );
         return;
     }
-
-    int visualization = chooseVisualization();
-    int logFileMode = chooseLogFileMode();
-    std::array<bool, 4> logLevels = chooseLogLevels();
-
-    if (data.mode == GameMode::Fixed) {
-        dispatchGame<Game<FixedLevelGenerator, 3>>(
-            data.difficulty, &data, visualization, logFileMode, logLevels
-        );
-    }
-    else if (data.mode == GameMode::Random) {
-        dispatchGame<Game<RandomLevelGenerator, 3>>(
-            data.difficulty, &data, visualization, logFileMode, logLevels
-        );
-    }
-    else {
-        dispatchGame<Game<InfiniteLevelGenerator, 0>>(
-            data.difficulty, &data, visualization, logFileMode, logLevels
-        );
-    }
+    dispatchGame(data.mode, data.difficulty, &data);
 }
-
 void Application::run() {
     bool running = true;
     while (running) {

@@ -23,8 +23,6 @@ int TeleportAbility::getEnergyCost() const {
     return energyCost;
 }
 
-
-
 int TeleportAbility::getUpgradeLevel() const {
     return upgradeLevel;
 }
@@ -48,14 +46,12 @@ bool TeleportAbility::use(
         return false;
     }
 
-
     Cell& targetCell = field.getCell(targetX, targetY);
 
     if (!targetCell.isPassable() || targetCell.isOccupied()) {
         return false;
     }
 
-    
     if (!user.spendEnergy(getEnergyCost())) {
         return false;
     }

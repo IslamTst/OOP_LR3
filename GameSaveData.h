@@ -19,8 +19,6 @@ public:
         int value;
     };
 
-
-
     struct RobotData {
         bool enemy;
         int x;
@@ -46,7 +44,6 @@ public:
         std::vector<StatusData> statuses;
     };
 
-
     struct CellData {
         bool passable;
         int movementCost;
@@ -66,8 +63,6 @@ public:
     int fieldHeight = 0;
     std::vector<CellData> cells;
 
-
-    
     int factoryX = 0;
     int factoryY = 0;
     int factorySpawnInterval = 1;

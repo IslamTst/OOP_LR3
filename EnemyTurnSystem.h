@@ -1,6 +1,6 @@
 #pragma once
 
-#include <string>
+#include "GameEvent.h"
 #include <vector>
 #include "Robot.h"
 #include "game_field.h"
@@ -12,11 +12,11 @@ private:
         Robot& enemy,
         Robot& player,
         GameField& field,
-        std::vector<std::string>& events
+        std::vector<GameEvent>& events
     ) const;
 
 public:
-    std::vector<std::string> playTurn(
+    std::vector<GameEvent> playTurn(
         Robot& enemy,
         Robot& player,
         GameField& field,

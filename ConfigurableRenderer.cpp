@@ -11,8 +11,6 @@ ConfigurableRenderer::ConfigurableRenderer(const std::string& fileName)
     }
 }
 
-
-
 bool ConfigurableRenderer::loadConfig(const std::string& fileName) {
     std::ifstream input(fileName);
     if (!input) {
@@ -24,10 +22,7 @@ bool ConfigurableRenderer::loadConfig(const std::string& fileName) {
     while (std::getline(input, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
-
         }
-
-
         if (line.empty()) {
             continue;
         }
@@ -35,8 +30,6 @@ bool ConfigurableRenderer::loadConfig(const std::string& fileName) {
         if (separator == std::string::npos || separator == 0 || separator + 1 >= line.size()) {
             return false;
         }
-
-
 
         std::string key = line.substr(0, separator);
         std::string value = line.substr(separator + 1);
@@ -48,7 +41,6 @@ bool ConfigurableRenderer::loadConfig(const std::string& fileName) {
 
     return !input.bad() && loadedKeys.size() == 9;
 }
-
 
 std::string ConfigurableRenderer::colorFromName(const std::string& name) const {
     if (name == "red") return "\033[31m";

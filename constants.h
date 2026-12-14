@@ -1,7 +1,6 @@
 #pragma once
 
 namespace GameConstants {
-  
     inline constexpr int INITIAL_HEALTH = 100;
     inline constexpr int INITIAL_ATTACK = 20;
     inline constexpr int INITIAL_ENERGY = 50;
@@ -9,17 +8,13 @@ namespace GameConstants {
     inline constexpr int INITIAL_VISIBILITY_RANGE = 2;
 
 
-
     inline constexpr int INITIAL_EXPERIENCE = 0;
     inline constexpr int INITIAL_EXPERIENCE_TO_RANK_UP = 100;
     inline constexpr int INITIAL_RANK = 1;
 
-
-
     inline constexpr int ENERGY_RECOVERY = 10;
     inline constexpr int HEAL_AMOUNT = 20;
     inline constexpr int EXPERIENCE_FOR_KILL = 50;
-
 
     inline constexpr int RANK_HEALTH_INCREASE = 20;
     inline constexpr int RANK_ATTACK_INCREASE = 5;

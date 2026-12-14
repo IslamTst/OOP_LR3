@@ -5,7 +5,6 @@
 #include <istream>
 #include <algorithm>
 #include <vector>
-
 bool SaveManager::writeRobot(
     std::ostream& output,
     const GameSaveData::RobotData& robot
@@ -23,7 +22,6 @@ bool SaveManager::writeRobot(
            << robot.temporaryAttackBonus << ' ' << robot.temporaryAttackTurns << ' '
            << robot.healthItems << ' ' << robot.energyItems << ' ' << robot.attackItems
            << '\n';
-
     output << "ABILITIES " << robot.abilities.size() << '\n';
     for (const GameSaveData::AbilityData& ability : robot.abilities) {
         output << static_cast<int>(ability.type) << ' '
@@ -35,7 +33,6 @@ bool SaveManager::writeRobot(
         output << static_cast<int>(status.type) << ' '
                << status.value << '\n';
     }
-
     return static_cast<bool>(output);
 }
 
@@ -47,7 +44,6 @@ bool SaveManager::readRobot(
     if (!(input >> label) || label != "ROBOT") {
         return false;
     }
-
     if (!(input >> robot.enemy
           >> robot.x >> robot.y
           >> robot.health >> robot.maxHealth
@@ -61,7 +57,6 @@ bool SaveManager::readRobot(
           >> robot.healthItems >> robot.energyItems >> robot.attackItems)) {
         return false;
     }
-
     int abilityCount = 0;
     if (!(input >> label >> abilityCount) || label != "ABILITIES" ||
         abilityCount < 0 || abilityCount > 4) {
@@ -77,7 +72,6 @@ bool SaveManager::readRobot(
         }
         robot.abilities.push_back({static_cast<AbilityType>(type), upgradeLevel});
     }
-
     int statusCount = 0;
     if (!(input >> label >> statusCount) || label != "STATUSES" ||
         statusCount < 0 || statusCount > 64) {
@@ -95,11 +89,10 @@ bool SaveManager::readRobot(
 
     return true;
 }
-
 bool SaveManager::validateRobot(
     const GameSaveData::RobotData& robot,
     bool expectedEnemy
-) const {
+) {
     if (robot.enemy != expectedEnemy ||
         robot.health < 0 || robot.maxHealth <= 0 || robot.health > robot.maxHealth ||
         robot.attack < 0 || robot.energy < 0 || robot.maxEnergy <= 0 ||
@@ -114,12 +107,10 @@ bool SaveManager::validateRobot(
         robot.statuses.size() > 4) {
         return false;
     }
-
     if (expectedEnemy &&
         (robot.healthItems != 0 || robot.energyItems != 0 || robot.attackItems != 0)) {
         return false;
     }
-
     for (std::size_t i = 0; i < robot.abilities.size(); ++i) {
         int type = static_cast<int>(robot.abilities[i].type);
         if (type < 0 || type > 3 || robot.abilities[i].upgradeLevel < 0 ||
@@ -132,7 +123,6 @@ bool SaveManager::validateRobot(
             }
         }
     }
-
     for (std::size_t i = 0; i < robot.statuses.size(); ++i) {
         int type = static_cast<int>(robot.statuses[i].type);
         if (type < 0 || type > 3 || robot.statuses[i].value <= 0) {
@@ -148,7 +138,7 @@ bool SaveManager::validateRobot(
     return true;
 }
 
-bool SaveManager::validate(const GameSaveData& data) const {
+bool SaveManager::validate(const GameSaveData& data) {
     if (data.version != 1) {
         return false;
     }
@@ -158,7 +148,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
     if (mode < 1 || mode > 3 || difficulty < 1 || difficulty > 3) {
         return false;
     }
-
     if (data.currentLevel < 1 ||
         data.fieldWidth < GameConstants::MIN_FIELD_SIZE ||
         data.fieldWidth > GameConstants::MAX_FIELD_SIZE ||
@@ -170,7 +159,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
     if (static_cast<int>(data.cells.size()) != data.fieldWidth * data.fieldHeight) {
         return false;
     }
-
     int expectedModifierCount = 0;
     if (data.difficulty == Difficulty::Normal) {
         expectedModifierCount = 1;
@@ -182,16 +170,18 @@ bool SaveManager::validate(const GameSaveData& data) const {
         return false;
     }
 
+    if (data.factoryX < 0 || data.factoryY < 0 ||
+        data.factoryX > data.fieldWidth - GameConstants::FACTORY_SIZE ||
+        data.factoryY > data.fieldHeight - GameConstants::FACTORY_SIZE) {
+        return false;
+    }
     int factoryLastX = data.factoryX + GameConstants::FACTORY_SIZE - 1;
     int factoryLastY = data.factoryY + GameConstants::FACTORY_SIZE - 1;
-    if (data.factoryX < 0 || data.factoryY < 0 ||
-        factoryLastX >= data.fieldWidth || factoryLastY >= data.fieldHeight ||
-        data.factorySpawnInterval < GameConstants::MIN_SPAWN_INTERVAL ||
+    if (data.factorySpawnInterval < GameConstants::MIN_SPAWN_INTERVAL ||
         data.factoryTurnsPassed < 0 ||
         data.factoryTurnsPassed >= data.factorySpawnInterval) {
         return false;
     }
-
     for (int y = 0; y < data.fieldHeight; ++y) {
         for (int x = 0; x < data.fieldWidth; ++x) {
             const GameSaveData::CellData& cell = data.cells[y * data.fieldWidth + x];
@@ -204,7 +194,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
             }
         }
     }
-
     for (const GameSaveData::CellData& cell : data.cells) {
         if (cell.movementCost < GameConstants::DEFAULT_CELL_MOVEMENT_COST ||
             cell.statuses.size() > 2) {
@@ -217,7 +206,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
             }
         }
     }
-
     for (std::size_t i = 0; i < data.modifiers.size(); ++i) {
         int value = static_cast<int>(data.modifiers[i]);
         if (value < 0 || value > 3) {
@@ -229,7 +217,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
             }
         }
     }
-
     if (!validateRobot(data.player, false) || data.player.health <= 0 ||
         data.player.x < 0 || data.player.x >= data.fieldWidth ||
         data.player.y < 0 || data.player.y >= data.fieldHeight) {
@@ -241,7 +228,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
         data.cells[playerCellIndex].factoryPart) {
         return false;
     }
-
     std::vector<int> occupiedCells;
     occupiedCells.push_back(playerCellIndex);
     for (const GameSaveData::RobotData& enemy : data.enemies) {
@@ -250,7 +236,6 @@ bool SaveManager::validate(const GameSaveData& data) const {
             enemy.y < 0 || enemy.y >= data.fieldHeight) {
             return false;
         }
-
         int enemyCellIndex = enemy.y * data.fieldWidth + enemy.x;
         if (!data.cells[enemyCellIndex].passable ||
             data.cells[enemyCellIndex].factoryPart ||
@@ -264,6 +249,11 @@ bool SaveManager::validate(const GameSaveData& data) const {
     return true;
 }
 
+bool SaveManager::validateForGame(const GameSaveData& data, GameMode mode, int levelCount) {
+    return data.mode == mode &&
+           (levelCount == 0 || data.currentLevel <= levelCount) &&
+           validate(data);
+}
 bool SaveManager::save(
     const GameSaveData& data,
     const std::string& fileName
@@ -279,7 +269,6 @@ bool SaveManager::save(
         lastError = "cannot open file for writing";
         return false;
     }
-
     output << "OOP_LR3_SAVE " << data.version << '\n';
     output << "MODE " << static_cast<int>(data.mode) << '\n';
     output << "DIFFICULTY " << static_cast<int>(data.difficulty) << '\n';
@@ -292,7 +281,6 @@ bool SaveManager::save(
     output << "ABILITY_USED " << data.abilityUsedThisTurn << '\n';
     output << "FIELD " << data.fieldWidth << ' ' << data.fieldHeight << '\n';
     output << "CELLS " << data.cells.size() << '\n';
-
     for (const GameSaveData::CellData& cell : data.cells) {
         output << "CELL "
                << cell.passable << ' '
@@ -305,7 +293,6 @@ bool SaveManager::save(
         }
         output << '\n';
     }
-
     output << "FACTORY "
            << data.factoryX << ' ' << data.factoryY << ' '
            << data.factorySpawnInterval << ' ' << data.factoryTurnsPassed << '\n';
@@ -321,7 +308,6 @@ bool SaveManager::save(
             return false;
         }
     }
-
     output << "END\n";
     if (!output) {
         lastError = "file write error";
@@ -344,7 +330,6 @@ bool SaveManager::load(
     lastError = "save file has invalid format or data";
     GameSaveData temp;
     std::string label;
-
     if (!(input >> label >> temp.version) || label != "OOP_LR3_SAVE") {
         return false;
     }
@@ -361,7 +346,6 @@ bool SaveManager::load(
         return false;
     }
     temp.difficulty = static_cast<Difficulty>(difficulty);
-
     int modifierCount = 0;
     if (!(input >> label >> modifierCount) || label != "MODIFIERS" ||
         modifierCount < 0 || modifierCount > 4) {
@@ -375,7 +359,6 @@ bool SaveManager::load(
         }
         temp.modifiers.push_back(static_cast<DifficultyModifier>(modifier));
     }
-
     if (!(input >> label >> temp.currentLevel) || label != "LEVEL") {
         return false;
     }
@@ -386,8 +369,15 @@ bool SaveManager::load(
         return false;
     }
 
+    if (temp.fieldWidth < GameConstants::MIN_FIELD_SIZE ||
+        temp.fieldWidth > GameConstants::MAX_FIELD_SIZE ||
+        temp.fieldHeight < GameConstants::MIN_FIELD_SIZE ||
+        temp.fieldHeight > GameConstants::MAX_FIELD_SIZE) {
+        return false;
+    }
     int cellCount = 0;
-    if (!(input >> label >> cellCount) || label != "CELLS" || cellCount < 0) {
+    if (!(input >> label >> cellCount) || label != "CELLS" ||
+        cellCount != temp.fieldWidth * temp.fieldHeight) {
         return false;
     }
     temp.cells.clear();
@@ -408,7 +398,6 @@ bool SaveManager::load(
         }
         temp.cells.push_back(cell);
     }
-
     if (!(input >> label >> temp.factoryX >> temp.factoryY
           >> temp.factorySpawnInterval >> temp.factoryTurnsPassed) ||
         label != "FACTORY") {
@@ -421,10 +410,9 @@ bool SaveManager::load(
     if (!readRobot(input, temp.player) || temp.player.enemy) {
         return false;
     }
-
     int enemyCount = 0;
     if (!(input >> label >> enemyCount) || label != "ENEMIES" ||
-        enemyCount < 0 || enemyCount > 100) {
+        enemyCount < 0 || enemyCount >= cellCount) {
         return false;
     }
     temp.enemies.clear();
@@ -440,7 +428,7 @@ bool SaveManager::load(
         return false;
     }
 
-    if (!validate(temp)) {
+    if (input >> label || !input.eof() || !validate(temp)) {
         return false;
     }
 

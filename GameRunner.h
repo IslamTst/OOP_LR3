@@ -3,23 +3,23 @@
 #include <string>
 #include "input_handler.h"
 #include "SaveManager.h"
-
 #include "ability_type.h"
 #include "item_type.h"
 #include "command_type.h"
 #include "log_level.h"
+#include "Logger.h"
+#include "renderer.h"
 
-template<typename GameType, typename RendererType, typename LoggerType>
+template<typename GameType>
 class GameRunner {
 
 private:
     GameType& game;
-    RendererType& renderer;
+    Renderer& renderer;
     InputHandler& input;
     SaveManager& saveManager;
-    LoggerType& logger;
+    LoggerBase& logger;
     std::string saveFile;
-
 
     int readNumber(int minimum, int maximum) {
         int value = minimum;
@@ -37,36 +37,32 @@ private:
         if (choice == 3) return AbilityType::Heal;
         return AbilityType::Teleport;
     }
-
     ItemType itemTypeFromChoice(int choice) const {
         if (choice == 1) return ItemType::Health;
         if (choice == 2) return ItemType::Energy;
         return ItemType::Attack;
     }
 
-    
     void logGameFeedback() {
-        if (!game.getLastMessage().empty()) {
+        if (game.getLastActionResult() != ActionResult::None) {
             logger.log(
                 game.lastActionIsGameError() ? LogLevel::GameError : LogLevel::GameInfo,
-                game.getLastMessage()
+                game.getLastActionResult()
             );
         }
-        for (const std::string& event : game.getRecentEvents()) {
-            logger.log(LogLevel::GameInfo, event);
+        for (const GameEvent& event : game.getRecentEvents()) {
+            logger.log(event);
         }
     }
-
     void chooseInitialAbility() {
         while (game.getPlayer().getAbilityCount() == 0) {
             renderer.renderInitialAbilityMenu();
             int choice = readNumber(1, 4);
             game.addInitialAbility(abilityTypeFromChoice(choice));
-            renderer.renderMessage(game.getLastMessage());
+            renderer.renderMessage(actionText(game.getLastActionResult()));
             logGameFeedback();
         }
     }
-
     void resolveRankChoices() {
         while (game.hasPendingRankChoice() && !game.isFinished()) {
             bool canChooseNew = game.canChooseNewAbility();
@@ -75,11 +71,10 @@ private:
 
             if (!canChooseNew && !canUpgrade) {
                 game.skipRankChoice();
-                renderer.renderMessage(game.getLastMessage());
+                renderer.renderMessage(actionText(game.getLastActionResult()));
                 logGameFeedback();
                 continue;
             }
-
             int action = 0;
             if (canChooseNew && canUpgrade) {
                 action = readNumber(1, 2);
@@ -90,14 +85,13 @@ private:
             else {
                 action = 2;
             }
-
             if (action == 1) {
                 bool selected = false;
                 while (!selected) {
                     renderer.renderInitialAbilityMenu();
                     int choice = readNumber(1, 4);
                     selected = game.chooseNewAbility(abilityTypeFromChoice(choice));
-                    renderer.renderMessage(game.getLastMessage());
+                    renderer.renderMessage(actionText(game.getLastActionResult()));
                     logGameFeedback();
                 }
             }
@@ -105,12 +99,11 @@ private:
                 renderer.renderAbilities(game.getPlayer());
                 int index = readNumber(1, game.getPlayer().getAbilityCount()) - 1;
                 game.upgradeAbility(index);
-                renderer.renderMessage(game.getLastMessage());
+                renderer.renderMessage(actionText(game.getLastActionResult()));
                 logGameFeedback();
             }
         }
     }
-
     void handleAbility() {
         if (game.getPlayer().getAbilityCount() == 0) {
             renderer.renderMessage("No abilities available");
@@ -121,7 +114,6 @@ private:
         renderer.renderAbilities(game.getPlayer());
         int index = readNumber(1, game.getPlayer().getAbilityCount()) - 1;
         AbilityType type = game.getPlayerAbilityType(index);
-
         if (type == AbilityType::Heal) {
             game.useSelfAbility(index);
         }
@@ -137,7 +129,6 @@ private:
                 logger.log(LogLevel::GameError, "Invalid coordinates were entered for ability");
                 return;
             }
-
             if (type == AbilityType::RangedAttack) {
                 game.useRobotTargetAbility(index, x, y);
             }
@@ -146,19 +137,17 @@ private:
             }
         }
 
-        renderer.renderMessage(game.getLastMessage());
+        renderer.renderMessage(actionText(game.getLastActionResult()));
         logGameFeedback();
     }
-
     void handleInventory() {
         renderer.renderInventory(game.getPlayer());
         renderer.renderItemMenu();
         int choice = readNumber(1, 3);
         game.useItem(itemTypeFromChoice(choice));
-        renderer.renderMessage(game.getLastMessage());
+        renderer.renderMessage(actionText(game.getLastActionResult()));
         logGameFeedback();
     }
-
     void saveGame() {
         logger.log(LogLevel::ProgramInfo, "Attempting to save game to " + saveFile);
         GameSaveData data = game.createSaveData();
@@ -174,7 +163,6 @@ private:
             );
         }
     }
-
     void loadGame() {
         logger.log(LogLevel::ProgramInfo, "Attempting to load game from " + saveFile);
         GameSaveData loaded;
@@ -186,10 +174,9 @@ private:
             );
             return;
         }
-
         if (!game.restoreFromSaveData(loaded)) {
             renderer.renderMessage("Save cannot be loaded into this game mode. Current game was not changed.");
-            logger.log(LogLevel::ProgramError, game.getLastMessage());
+            logger.log(LogLevel::ProgramError, game.getLastActionResult());
             return;
         }
 
@@ -197,7 +184,6 @@ private:
         logger.log(LogLevel::ProgramInfo, "Game loaded from " + saveFile);
         logGameFeedback();
     }
-
     void handleMovement(CommandType command) {
         int dx = 0;
         int dy = 0;
@@ -207,22 +193,20 @@ private:
         else if (command == CommandType::MoveRight) dx = 1;
 
         game.movePlayer(dx, dy);
-        renderer.renderMessage(game.getLastMessage());
+        renderer.renderMessage(actionText(game.getLastActionResult()));
         logGameFeedback();
-
         if (!game.isFinished() && game.getPlayer().getMovementPoints() <= 0) {
             game.finishPlayerTurn();
             logGameFeedback();
         }
     }
-
 public:
     GameRunner(
         GameType& gameValue,
-        RendererType& rendererValue,
+        Renderer& rendererValue,
         InputHandler& inputValue,
         SaveManager& saveManagerValue,
-        LoggerType& loggerValue,
+        LoggerBase& loggerValue,
         const std::string& saveFileName = "save.txt"
     )
         : game(gameValue),
@@ -233,7 +217,6 @@ public:
           saveFile(saveFileName)
     {
     }
-
     void run() {
         if (!input.loadConfig("controls.cfg")) {
             renderer.renderMessage(
@@ -245,22 +228,11 @@ public:
             );
         }
 
-        if (!renderer.isConfigLoaded()) {
-            renderer.renderMessage(
-                "render.cfg is invalid or missing. Default visualization is used."
-            );
-            logger.log(
-                LogLevel::ProgramError,
-                "Invalid render.cfg. Default visualization was activated"
-            );
-        }
-
         chooseInitialAbility();
         renderer.renderDifficultyInfo(
             game.getDifficulty(),
             game.getDifficultyModifiers()
         );
-
         bool exitToMenu = false;
         while (!game.isFinished() && !exitToMenu) {
             resolveRankChoices();
@@ -272,7 +244,6 @@ public:
             renderer.render(game.getField(), game.getPlayer());
             renderer.renderStatus(game.getPlayer());
             renderer.renderHelp();
-
             CommandType command = input.readCommand();
             switch (command) {
                 case CommandType::MoveUp:
@@ -293,7 +264,7 @@ public:
                     break;
                 case CommandType::EndTurn:
                     game.finishPlayerTurn();
-                    renderer.renderMessage(game.getLastMessage());
+                    renderer.renderMessage(actionText(game.getLastActionResult()));
                     logGameFeedback();
                     break;
                 case CommandType::Save:
@@ -312,7 +283,6 @@ public:
                     break;
             }
         }
-
         if (game.isFinished()) {
             renderer.renderResult(game.hasWon());
             logger.log(
